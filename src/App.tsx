@@ -17,13 +17,11 @@ import {
   fetchGoogleCalendarEvents,
   fetchGoogleProfile,
   formatSyncTime,
-  getOrigin,
   getSavedClientId,
   isValidGoogleClientId,
   requestGoogleToken,
   revokeGoogleToken,
   sanitizeHttpsUrl,
-  saveClientId,
 } from "./googleCalendar";
 import { GoogleAccount, ItemKind, PlanItem, StepItem, ViewId } from "./types";
 import {
@@ -122,8 +120,6 @@ export const App: React.FC = () => {
   const [accountOpen, setAccountOpen] = useState(false);
   const [gcalBusy, setGcalBusy] = useState(false);
   const [gcalError, setGcalError] = useState<string | null>(null);
-  const [clientIdInput, setClientIdInput] = useState<string>(() => getSavedClientId());
-  const [showClientConfig, setShowClientConfig] = useState<boolean>(() => !getSavedClientId());
   const googleTokenRef = useRef<string | null>(null);
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -168,18 +164,11 @@ export const App: React.FC = () => {
   }
 
   async function handleGoogleConnect() {
-    const cid = clientIdInput.trim();
-    if (!cid) {
-      setShowClientConfig(true);
-      setGcalError("Paste a Google OAuth Client ID below to sign in, or use Preview with sample Gmail.");
+    const cid = getSavedClientId();
+    if (!cid || !isValidGoogleClientId(cid)) {
+      setGcalError("Google sign-in is not configured for this environment yet. Use Preview with sample Gmail below.");
       return;
     }
-    if (!isValidGoogleClientId(cid)) {
-      setShowClientConfig(true);
-      setGcalError("Client ID must end with .apps.googleusercontent.com.");
-      return;
-    }
-    saveClientId(cid);
     setGcalBusy(true);
     setGcalError(null);
     try {
@@ -238,7 +227,7 @@ export const App: React.FC = () => {
         notify(`Synced ${events.length} events`);
         return;
       }
-      const cid = clientIdInput.trim() || getSavedClientId();
+      const cid = getSavedClientId();
       let token = googleTokenRef.current;
       if (!token) {
         if (!cid) throw new Error("Missing Google OAuth Client ID.");
@@ -1472,47 +1461,6 @@ export const App: React.FC = () => {
               </button>
 
               {gcalError && <div className="gcal-error">{gcalError}</div>}
-
-              <button
-                type="button"
-                className="gcal-config-toggle"
-                onClick={() => setShowClientConfig((s) => !s)}
-              >
-                {showClientConfig ? "Hide OAuth Client ID" : "Configure Google OAuth Client ID"}
-              </button>
-
-              {showClientConfig && (
-                <div className="gcal-config-box">
-                  <label className="field">
-                    <span>Google OAuth 2.0 Client ID</span>
-                    <input
-                      type="text"
-                      value={clientIdInput}
-                      onChange={(e) => {
-                        setClientIdInput(e.target.value);
-                        saveClientId(e.target.value);
-                      }}
-                      placeholder="1234567890-abc....apps.googleusercontent.com"
-                    />
-                  </label>
-                  <p className="gcal-hint">
-                    Add this origin under Authorized JavaScript origins in Google Cloud Console:
-                  </p>
-                  <div className="gcal-origin-row">
-                    <code className="mono">{getOrigin()}</code>
-                    <button
-                      type="button"
-                      className="gcal-copy-btn"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(getOrigin());
-                        notify("Origin copied");
-                      }}
-                    >
-                      Copy
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
           <button
