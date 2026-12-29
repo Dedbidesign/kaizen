@@ -57,8 +57,6 @@ function loadItems(todayISO: string): PlanItem[] {
   return buildSeed(todayISO);
 }
 
-const QUICK_HOURS = [9, 11, 14, 16];
-
 const CARD_COLOR_OPTIONS: Array<{ id: CardColor; label: string; hex: string }> = [
   { id: "auto", label: "Auto", hex: "#ffffff" },
   { id: "gold", label: "Honey Gold", hex: "#ecc276" },
@@ -562,13 +560,6 @@ export const App: React.FC = () => {
     return items.filter((i) => !q || i.title.toLowerCase().includes(q) || i.kind.includes(q)).slice(0, 12);
   }, [items, searchQ]);
 
-  function greetingWord(): string {
-    const h = new Date().getHours();
-    if (h < 12) return "Good morning";
-    if (h < 17) return "Good afternoon";
-    return "Good evening";
-  }
-
   const displayFirstName =
     userName.trim() ||
     (googleAccount?.name ? googleAccount.name.split(" ")[0] : "");
@@ -604,7 +595,6 @@ export const App: React.FC = () => {
               )}
             </span>
             <span className="profile-text">
-              <span className="profile-sub">{greetingWord()}</span>
               <span className="profile-hello">
                 {displayFirstName ? `Hello, ${displayFirstName}` : "Hello"}
               </span>
@@ -1238,45 +1228,28 @@ export const App: React.FC = () => {
               </div>
             )}
             {(addKind === "meeting" || addKind === "work") && (
-              <>
-                <div className="time-chips">
-                  {QUICK_HOURS.map((h) => {
-                    const hhmm = minsToHHMM(h * 60);
-                    return (
-                      <button
-                        key={h}
-                        type="button"
-                        className={`time-chip ${addTime === hhmm ? "active" : ""}`}
-                        onClick={() => setAddTime(addTime === hhmm ? "" : hhmm)}
-                      >
-                        {fmtTime(h * 60)}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="grid-2">
-                  <label className="field">
-                    <span>Any time</span>
-                    <input
-                      type="time"
-                      value={addTime}
-                      onChange={(e) => setAddTime(e.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Duration</span>
-                    <select value={addDur} onChange={(e) => setAddDur(e.target.value)}>
-                      <option value="15">15 Min</option>
-                      <option value="25">25 Min</option>
-                      <option value="30">30 Min</option>
-                      <option value="45">45 Min</option>
-                      <option value="60">1 Hr</option>
-                      <option value="90">1h 30m</option>
-                      <option value="120">2 Hr</option>
-                    </select>
-                  </label>
-                </div>
-              </>
+              <div className="grid-2">
+                <label className="field">
+                  <span>Time</span>
+                  <input
+                    type="time"
+                    value={addTime}
+                    onChange={(e) => setAddTime(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>Duration</span>
+                  <select value={addDur} onChange={(e) => setAddDur(e.target.value)}>
+                    <option value="15">15 Min</option>
+                    <option value="25">25 Min</option>
+                    <option value="30">30 Min</option>
+                    <option value="45">45 Min</option>
+                    <option value="60">1 Hr</option>
+                    <option value="90">1h 30m</option>
+                    <option value="120">2 Hr</option>
+                  </select>
+                </label>
+              </div>
             )}
             <div className="color-row">
               <span className="color-row-label">Card color</span>
@@ -1293,12 +1266,6 @@ export const App: React.FC = () => {
                   />
                 ))}
               </div>
-            </div>
-            <div className="parsed-line">
-              {parsedAdd.isTask ? "task" : parsedAdd.kind} ·{" "}
-              {parsedAdd.isTask ? "unscheduled" : fmtShort(addDate || parsedAdd.date || todayISO)}
-              {!parsedAdd.isTask && parsedAdd.kind !== "deadline" &&
-                ` · ${fmtTime((addTime ? hhmmToMins(addTime) : null) ?? parsedAdd.start) || "next open slot"} · ${fmtDur(Number(addDur) || parsedAdd.duration)}`}
             </div>
           </form>
         </BottomSheet>
