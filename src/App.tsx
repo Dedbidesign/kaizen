@@ -23,7 +23,7 @@ import {
   revokeGoogleToken,
   sanitizeHttpsUrl,
 } from "./googleCalendar";
-import { GoogleAccount, ItemKind, PlanItem, StepItem, ViewId } from "./types";
+import { CardColor, GoogleAccount, ItemKind, PlanItem, StepItem, ViewId } from "./types";
 import {
   addDays,
   diffDays,
@@ -59,6 +59,24 @@ function loadItems(todayISO: string): PlanItem[] {
 
 const QUICK_HOURS = [9, 11, 14, 16];
 
+const CARD_COLOR_OPTIONS: Array<{ id: CardColor; label: string; hex: string }> = [
+  { id: "auto", label: "Auto", hex: "#ffffff" },
+  { id: "gold", label: "Honey Gold", hex: "#ecc276" },
+  { id: "slate", label: "Stone Slate", hex: "#c5cfd0" },
+  { id: "lime", label: "Acid Lime", hex: "#e6fb73" },
+  { id: "lavender", label: "Lavender", hex: "#c8c0dc" },
+  { id: "rose", label: "Rose", hex: "#d4adb7" },
+  { id: "sea", label: "Seafoam", hex: "#b2d2d5" },
+];
+
+const ACCENT_THEMES: Array<{ id: string; label: string; hex: string }> = [
+  { id: "obsidian", label: "Obsidian", hex: "#141916" },
+  { id: "pine", label: "Pine", hex: "#102e1c" },
+  { id: "cobalt", label: "Cobalt", hex: "#1d4ed8" },
+  { id: "terracotta", label: "Terracotta", hex: "#b45309" },
+  { id: "plum", label: "Plum", hex: "#6d28d9" },
+];
+
 export const App: React.FC = () => {
   const todayISO = useMemo(() => toISO(new Date()), []);
   const [items, setItems] = useState<PlanItem[]>(() => loadItems(todayISO));
@@ -81,12 +99,15 @@ export const App: React.FC = () => {
   const [addOpen, setAddOpen] = useState(false);
   const [addKind, setAddKind] = useState<ItemKind | "task">("meeting");
   const [addRaw, setAddRaw] = useState("");
-  const [addPresetDate, setAddPresetDate] = useState<string | null>(null);
-  const [addPresetHour, setAddPresetHour] = useState<number | null>(null);
+  const [addDate, setAddDate] = useState(todayISO);
+  const [addTime, setAddTime] = useState("");
+  const [addDur, setAddDur] = useState("30");
+  const [addColor, setAddColor] = useState<CardColor>("auto");
 
   const [editId, setEditId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editKind, setEditKind] = useState<ItemKind>("work");
+  const [editColor, setEditColor] = useState<CardColor>("auto");
   const [editDate, setEditDate] = useState(todayISO);
   const [editTime, setEditTime] = useState("10:00");
   const [editDur, setEditDur] = useState("45");
@@ -94,6 +115,10 @@ export const App: React.FC = () => {
   const [editNotes, setEditNotes] = useState("");
   const [editSteps, setEditSteps] = useState<StepItem[]>([]);
   const [newStep, setNewStep] = useState("");
+
+  const [accentColor, setAccentColor] = useState<string>(
+    () => localStorage.getItem("planner_accent_theme") || "#141916"
+  );
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQ, setSearchQ] = useState("");
@@ -281,33 +306,38 @@ export const App: React.FC = () => {
   function openAdd(kind: ItemKind | "task" = "meeting", presetDate?: string, presetHour?: number) {
     setAddKind(kind);
     setAddRaw("");
-    setAddPresetDate(presetDate || null);
-    setAddPresetHour(presetHour ?? null);
+    setAddDate(presetDate || selectedDate);
+    setAddTime(presetHour != null ? minsToHHMM(presetHour * 60) : "");
+    setAddDur("30");
+    setAddColor("auto");
     setAddOpen(true);
   }
 
   const parsedAdd = useMemo(
-    () => parseQuick(addRaw, addKind, addPresetDate || selectedDate, todayISO),
-    [addRaw, addKind, addPresetDate, selectedDate, todayISO]
+    () => parseQuick(addRaw, addKind, addDate || selectedDate, todayISO),
+    [addRaw, addKind, addDate, selectedDate, todayISO]
   );
 
   function submitAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!addRaw.trim()) return;
     const prev = items;
-    const targetDate = parsedAdd.isTask ? null : (addPresetDate || parsedAdd.date);
+    const targetDate = parsedAdd.isTask ? null : (addDate || parsedAdd.date);
+    const manualMins = addTime ? hhmmToMins(addTime) : null;
+    const durMins = Number(addDur) || parsedAdd.duration || 30;
     const chosenStart =
       parsedAdd.isTask || parsedAdd.kind === "deadline"
         ? null
-        : parsedAdd.start ?? (addPresetHour != null ? addPresetHour * 60 : findFreeSlot(items, targetDate!, parsedAdd.duration));
+        : manualMins ?? parsedAdd.start ?? findFreeSlot(items, targetDate!, durMins);
     const created: PlanItem = {
       id: uid(),
       title: parsedAdd.title,
       shortLabel: parsedAdd.title.split(" ").slice(0, 2).join(" "),
       kind: parsedAdd.kind,
+      color: addColor === "auto" ? undefined : addColor,
       date: targetDate,
       start: chosenStart,
-      duration: parsedAdd.duration,
+      duration: parsedAdd.isTask || parsedAdd.kind === "deadline" ? 0 : durMins,
       done: false,
       people: [],
       location: "",
@@ -324,6 +354,7 @@ export const App: React.FC = () => {
     setEditId(it.id);
     setEditTitle(it.title);
     setEditKind(it.kind);
+    setEditColor(it.color || "auto");
     setEditDate(it.date || selectedDate);
     setEditTime(it.start != null ? minsToHHMM(it.start) : "10:00");
     setEditDur(String(it.duration || 45));
@@ -345,6 +376,7 @@ export const App: React.FC = () => {
               title: editTitle.trim() || i.title,
               shortLabel: (editTitle.trim() || i.title).split(" ").slice(0, 2).join(" "),
               kind: editKind,
+              color: editColor === "auto" ? undefined : editColor,
               date: editDate,
               start: editKind === "deadline" ? null : (hhmmToMins(editTime) ?? 600),
               duration: editKind === "deadline" ? 0 : Number(editDur) || 45,
@@ -543,7 +575,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="stage">
-      <div className="phone">
+      <div className="phone" style={{ "--accent": accentColor } as React.CSSProperties}>
         {/* Row 1: Profile + Greeting (Left) & Quick Actions (Right) */}
         <header className="topbar">
           <button
@@ -647,7 +679,7 @@ export const App: React.FC = () => {
                   return (
                     <article
                       key={ev.id}
-                      className={`ev-card kind-${ev.kind} ${ev.done ? "is-done" : ""}`}
+                      className={`ev-card kind-${ev.kind} ${ev.color && ev.color !== "auto" ? `tone-${ev.color}` : ""} ${ev.done ? "is-done" : ""}`}
                       onClick={() => setExpandedId(isOpen ? null : ev.id)}
                     >
                       <div className="ev-card-main">
@@ -715,7 +747,7 @@ export const App: React.FC = () => {
                   return (
                     <article
                       key={dl.id}
-                      className={`ev-card kind-deadline ${dl.done ? "is-done" : ""}`}
+                      className={`ev-card kind-deadline ${dl.color && dl.color !== "auto" ? `tone-${dl.color}` : ""} ${dl.done ? "is-done" : ""}`}
                       onClick={() => setExpandedId(isOpen ? null : dl.id)}
                     >
                       <div className="ev-card-main">
@@ -904,7 +936,7 @@ export const App: React.FC = () => {
                               <button
                                 key={ev.id}
                                 type="button"
-                                className={`db-item-row ${ev.kind === "deadline" ? "is-due" : ""} ${ev.done ? "is-done" : ""}`}
+                                className={`db-item-row ${ev.kind === "deadline" ? "is-due" : ""} ${ev.color && ev.color !== "auto" ? `tone-${ev.color}` : ""} ${ev.done ? "is-done" : ""}`}
                                 onClick={() => openEdit(ev)}
                               >
                                 <span className="db-item-title">{ev.title}</span>
@@ -1181,25 +1213,92 @@ export const App: React.FC = () => {
                 </button>
               ))}
             </div>
-            {(addKind === "meeting" || addKind === "work") && (
-              <div className="time-chips">
-                {QUICK_HOURS.map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    className={`time-chip ${addPresetHour === h ? "active" : ""}`}
-                    onClick={() => setAddPresetHour(addPresetHour === h ? null : h)}
-                  >
-                    {fmtTime(h * 60)}
-                  </button>
-                ))}
+            {addKind !== "task" && (
+              <div className="date-quick-row">
+                <button
+                  type="button"
+                  className={`time-chip ${addDate === todayISO ? "active" : ""}`}
+                  onClick={() => setAddDate(todayISO)}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  className={`time-chip ${addDate === addDays(todayISO, 1) ? "active" : ""}`}
+                  onClick={() => setAddDate(addDays(todayISO, 1))}
+                >
+                  Tomorrow
+                </button>
+                <input
+                  type="date"
+                  value={addDate}
+                  onChange={(e) => setAddDate(e.target.value)}
+                  aria-label="Choose date"
+                />
               </div>
             )}
+            {(addKind === "meeting" || addKind === "work") && (
+              <>
+                <div className="time-chips">
+                  {QUICK_HOURS.map((h) => {
+                    const hhmm = minsToHHMM(h * 60);
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        className={`time-chip ${addTime === hhmm ? "active" : ""}`}
+                        onClick={() => setAddTime(addTime === hhmm ? "" : hhmm)}
+                      >
+                        {fmtTime(h * 60)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="grid-2">
+                  <label className="field">
+                    <span>Any time</span>
+                    <input
+                      type="time"
+                      value={addTime}
+                      onChange={(e) => setAddTime(e.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Duration</span>
+                    <select value={addDur} onChange={(e) => setAddDur(e.target.value)}>
+                      <option value="15">15 Min</option>
+                      <option value="25">25 Min</option>
+                      <option value="30">30 Min</option>
+                      <option value="45">45 Min</option>
+                      <option value="60">1 Hr</option>
+                      <option value="90">1h 30m</option>
+                      <option value="120">2 Hr</option>
+                    </select>
+                  </label>
+                </div>
+              </>
+            )}
+            <div className="color-row">
+              <span className="color-row-label">Card color</span>
+              <div className="color-swatches">
+                {CARD_COLOR_OPTIONS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`color-swatch ${addColor === c.id ? "active" : ""}`}
+                    style={{ background: c.hex }}
+                    onClick={() => setAddColor(c.id)}
+                    aria-label={c.label}
+                    title={c.label}
+                  />
+                ))}
+              </div>
+            </div>
             <div className="parsed-line">
               {parsedAdd.isTask ? "task" : parsedAdd.kind} ·{" "}
-              {parsedAdd.isTask ? "unscheduled" : fmtShort(addPresetDate || parsedAdd.date || todayISO)}
+              {parsedAdd.isTask ? "unscheduled" : fmtShort(addDate || parsedAdd.date || todayISO)}
               {!parsedAdd.isTask && parsedAdd.kind !== "deadline" &&
-                ` · ${fmtTime(parsedAdd.start ?? (addPresetHour != null ? addPresetHour * 60 : null)) || "next open slot"} · ${fmtDur(parsedAdd.duration)}`}
+                ` · ${fmtTime((addTime ? hhmmToMins(addTime) : null) ?? parsedAdd.start) || "next open slot"} · ${fmtDur(Number(addDur) || parsedAdd.duration)}`}
             </div>
           </form>
         </BottomSheet>
@@ -1247,6 +1346,22 @@ export const App: React.FC = () => {
                   {k[0].toUpperCase() + k.slice(1)}
                 </button>
               ))}
+            </div>
+            <div className="color-row">
+              <span className="color-row-label">Card color</span>
+              <div className="color-swatches">
+                {CARD_COLOR_OPTIONS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`color-swatch ${editColor === c.id ? "active" : ""}`}
+                    style={{ background: c.hex }}
+                    onClick={() => setEditColor(c.id)}
+                    aria-label={c.label}
+                    title={c.label}
+                  />
+                ))}
+              </div>
             </div>
             <div className="grid-2">
               <label className="field">
@@ -1463,6 +1578,25 @@ export const App: React.FC = () => {
               {gcalError && <div className="gcal-error">{gcalError}</div>}
             </div>
           )}
+          <div className="color-row" style={{ paddingTop: 6 }}>
+            <span className="color-row-label">App accent color</span>
+            <div className="color-swatches">
+              {ACCENT_THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`color-swatch ${accentColor === t.hex ? "active" : ""}`}
+                  style={{ background: t.hex }}
+                  onClick={() => {
+                    setAccentColor(t.hex);
+                    localStorage.setItem("planner_accent_theme", t.hex);
+                  }}
+                  aria-label={t.label}
+                  title={t.label}
+                />
+              ))}
+            </div>
+          </div>
           <button
             type="button"
             className="gcal-config-toggle"

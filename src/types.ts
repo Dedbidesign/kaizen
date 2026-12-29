@@ -1,5 +1,6 @@
 export type ItemKind = "work" | "meeting" | "deadline";
 export type ViewId = "today" | "calendar" | "tasks";
+export type CardColor = "auto" | "gold" | "slate" | "lime" | "lavender" | "rose" | "sea";
 
 export interface StepItem {
   id: string;
@@ -12,6 +13,7 @@ export interface PlanItem {
   title: string;
   shortLabel: string;
   kind: ItemKind;
+  color?: CardColor;
   date: string | null; // YYYY-MM-DD, null = unscheduled task
   start: number | null; // minutes from midnight
   duration: number; // minutes (0 for deadline)
