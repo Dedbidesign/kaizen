@@ -41,8 +41,12 @@ import {
   uid,
 } from "./utils";
 
-const STORE_KEY = "planner_editorial_v4";
+const STORE_KEY = "planner_editorial_v5";
+const PREV_STORE_KEY = "planner_editorial_v4";
 const ONBOARD_KEY = "planner_onboarded_v2";
+const SEED_IDS = new Set([
+  "m1", "m2", "w1", "w2", "w3", "w4", "w5", "d1", "d2", "d3", "t1", "t2", "t3", "t4",
+]);
 
 function loadItems(todayISO: string): PlanItem[] {
   try {
@@ -50,6 +54,13 @@ function loadItems(todayISO: string): PlanItem[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
+    }
+    const prevRaw = localStorage.getItem(PREV_STORE_KEY);
+    if (prevRaw) {
+      const parsed = JSON.parse(prevRaw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((i: PlanItem) => i && typeof i.id === "string" && !SEED_IDS.has(i.id));
+      }
     }
   } catch {
     /* ignore */
@@ -706,6 +717,10 @@ export const App: React.FC = () => {
                     </button>
                   )}
                 </div>
+
+                {scheduledToday.length === 0 && deadlinesToday.length === 0 && (
+                  <div className="empty-note">Nothing scheduled for this day.</div>
+                )}
 
                 {scheduledToday.map((ev) => {
                   const isOpen = expandedId === ev.id;
