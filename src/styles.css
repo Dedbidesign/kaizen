@@ -1698,6 +1698,96 @@ textarea:focus-visible {
   background: var(--accent);
   color: #ffffff;
 }
+
+/* Analog Tactile Clock Picker */
+.clock-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+.clock-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.clock-readout {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.clock-seg {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+}
+.clock-seg.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.clock-colon {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.clock-dial {
+  position: relative;
+  width: 208px;
+  height: 208px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.clock-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.clock-hand {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.clock-pivot {
+  fill: var(--accent);
+}
+.clock-tip {
+  fill: var(--accent);
+}
+.clock-num {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  pointer-events: none;
+}
+.clock-num.active {
+  color: #ffffff;
+  font-weight: 700;
+}
 .search-chips {
   display: flex;
   gap: 6px;

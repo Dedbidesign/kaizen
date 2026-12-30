@@ -10,6 +10,7 @@ import {
   User,
 } from "lucide-react";
 import { BottomSheet } from "./components/BottomSheet";
+import { ClockPicker } from "./components/ClockPicker";
 import { buildSeed } from "./data";
 import {
   GOOGLE_ACCOUNT_KEY,
@@ -335,13 +336,6 @@ export const App: React.FC = () => {
     setAddSteps([]);
     setAddStepDraft("");
     setAddOpen(true);
-  }
-
-  function stepAddTime(deltaMins: number) {
-    setAddAutoTime(false);
-    const cur = hhmmToMins(addTime) ?? 600;
-    const next = (cur + deltaMins + 1440) % 1440;
-    setAddTime(minsToHHMM(next));
   }
 
   const parsedAdd = useMemo(
@@ -1459,68 +1453,41 @@ export const App: React.FC = () => {
                 })}
               </div>
             )}
-            {(addKind === "meeting" || addKind === "work") && (() => {
-              const curMins = hhmmToMins(addTime) ?? 600;
-              const h24 = Math.floor(curMins / 60);
-              const mins = curMins % 60;
-              const isPM = h24 >= 12;
-              const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-              return (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <div className="time-wheel">
-                    <div className="tw-group">
-                      <button type="button" className="tw-step" onClick={() => stepAddTime(-60)} aria-label="Minus 1 hour">−</button>
-                      <span className="tw-val">{pad(h12)}</span>
-                      <button type="button" className="tw-step" onClick={() => stepAddTime(60)} aria-label="Plus 1 hour">+</button>
-                      <span className="tw-colon">:</span>
-                      <button type="button" className="tw-step" onClick={() => stepAddTime(-15)} aria-label="Minus 15 minutes">−</button>
-                      <span className="tw-val">{pad(mins)}</span>
-                      <button type="button" className="tw-step" onClick={() => stepAddTime(15)} aria-label="Plus 15 minutes">+</button>
-                    </div>
-                    <div className="tw-ampm">
-                      <button
-                        type="button"
-                        className={!isPM ? "active" : ""}
-                        onClick={() => { if (isPM) stepAddTime(-720); }}
-                      >
-                        AM
-                      </button>
-                      <button
-                        type="button"
-                        className={isPM ? "active" : ""}
-                        onClick={() => { if (!isPM) stepAddTime(720); }}
-                      >
-                        PM
-                      </button>
-                    </div>
-                  </div>
-                  <div className="grid-2">
-                    <button
-                      type="button"
-                      className={`seg-opt ${addAutoTime ? "active" : ""}`}
-                      onClick={() => setAddAutoTime((v) => !v)}
-                    >
-                      {addAutoTime ? "Auto free slot" : "Custom time"}
-                    </button>
-                    <select
-                      className="sheet-input"
-                      style={{ padding: "8px 12px" }}
-                      value={addDur}
-                      onChange={(e) => setAddDur(e.target.value)}
-                      aria-label="Duration"
-                    >
-                      <option value="15">15 Min</option>
-                      <option value="25">25 Min</option>
-                      <option value="30">30 Min</option>
-                      <option value="45">45 Min</option>
-                      <option value="60">1 Hr</option>
-                      <option value="90">1h 30m</option>
-                      <option value="120">2 Hr</option>
-                    </select>
-                  </div>
+            {(addKind === "meeting" || addKind === "work") && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <ClockPicker
+                  value={addTime}
+                  onChange={(next) => {
+                    setAddAutoTime(false);
+                    setAddTime(next);
+                  }}
+                />
+                <div className="grid-2">
+                  <button
+                    type="button"
+                    className={`seg-opt ${addAutoTime ? "active" : ""}`}
+                    onClick={() => setAddAutoTime((v) => !v)}
+                  >
+                    {addAutoTime ? "Auto free slot" : "Clock time"}
+                  </button>
+                  <select
+                    className="sheet-input"
+                    style={{ padding: "8px 12px" }}
+                    value={addDur}
+                    onChange={(e) => setAddDur(e.target.value)}
+                    aria-label="Duration"
+                  >
+                    <option value="15">15 Min</option>
+                    <option value="25">25 Min</option>
+                    <option value="30">30 Min</option>
+                    <option value="45">45 Min</option>
+                    <option value="60">1 Hr</option>
+                    <option value="90">1h 30m</option>
+                    <option value="120">2 Hr</option>
+                  </select>
                 </div>
-              );
-            })()}
+              </div>
+            )}
             {(addKind === "task" || addKind === "deadline") && (
               <div className="steps-wrap">
                 {addSteps.map((s) => (
