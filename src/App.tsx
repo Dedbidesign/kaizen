@@ -98,9 +98,21 @@ export const App: React.FC = () => {
   const [addKind, setAddKind] = useState<ItemKind | "task">("meeting");
   const [addRaw, setAddRaw] = useState("");
   const [addDate, setAddDate] = useState(todayISO);
-  const [addTime, setAddTime] = useState("");
+  const [addTime, setAddTime] = useState("10:00");
+  const [addAutoTime, setAddAutoTime] = useState(false);
   const [addDur, setAddDur] = useState("30");
   const [addColor, setAddColor] = useState<CardColor>("auto");
+  const [addSteps, setAddSteps] = useState<StepItem[]>([]);
+  const [addStepDraft, setAddStepDraft] = useState("");
+
+  // Top-of-Tasks composer
+  const [taskKindMode, setTaskKindMode] = useState<"task" | "deadline">("task");
+  const [taskDateOn, setTaskDateOn] = useState(false);
+  const [taskDateVal, setTaskDateVal] = useState(todayISO);
+  const [taskStepsDraft, setTaskStepsDraft] = useState<StepItem[]>([]);
+  const [taskStepInput, setTaskStepInput] = useState("");
+  const [taskComposerOpen, setTaskComposerOpen] = useState(false);
+  const [searchFilter, setSearchFilter] = useState<"none" | "today" | "deadline" | "task">("none");
 
   const [editId, setEditId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -305,10 +317,20 @@ export const App: React.FC = () => {
     setAddKind(kind);
     setAddRaw("");
     setAddDate(presetDate || selectedDate);
-    setAddTime(presetHour != null ? minsToHHMM(presetHour * 60) : "");
+    setAddTime(presetHour != null ? minsToHHMM(presetHour * 60) : "10:00");
+    setAddAutoTime(presetHour == null);
     setAddDur("30");
     setAddColor("auto");
+    setAddSteps([]);
+    setAddStepDraft("");
     setAddOpen(true);
+  }
+
+  function stepAddTime(deltaMins: number) {
+    setAddAutoTime(false);
+    const cur = hhmmToMins(addTime) ?? 600;
+    const next = (cur + deltaMins + 1440) % 1440;
+    setAddTime(minsToHHMM(next));
   }
 
   const parsedAdd = useMemo(
@@ -321,7 +343,7 @@ export const App: React.FC = () => {
     if (!addRaw.trim()) return;
     const prev = items;
     const targetDate = parsedAdd.isTask ? null : (addDate || parsedAdd.date);
-    const manualMins = addTime ? hhmmToMins(addTime) : null;
+    const manualMins = !addAutoTime && addTime ? hhmmToMins(addTime) : null;
     const durMins = Number(addDur) || parsedAdd.duration || 30;
     const chosenStart =
       parsedAdd.isTask || parsedAdd.kind === "deadline"
@@ -340,7 +362,7 @@ export const App: React.FC = () => {
       people: [],
       location: "",
       notes: "",
-      steps: [],
+      steps: addSteps,
     };
     setItems([...items, created]);
     if (targetDate) setSelectedDate(targetDate);
@@ -409,7 +431,7 @@ export const App: React.FC = () => {
     const prev = items;
     const t = items.find((i) => i.id === id);
     setItems(items.map((i) => (i.id === id ? { ...i, done: !i.done } : i)));
-    notify(t?.done ? "Reopened" : "Done", prev);
+    notify(t?.done ? "Reopened" : "Completed", prev);
   }
 
   function toggleInlineStep(itemId: string, stepId: string) {
@@ -462,25 +484,32 @@ export const App: React.FC = () => {
     const title = inlineTask.trim();
     if (!title) return;
     const prev = items;
+    const isDeadline = taskKindMode === "deadline";
+    const targetDate = isDeadline || taskDateOn ? taskDateVal : null;
     setItems([
       ...items,
       {
         id: uid(),
         title,
         shortLabel: title.split(" ").slice(0, 2).join(" "),
-        kind: "work",
-        date: null,
-        start: null,
-        duration: 30,
+        kind: isDeadline ? "deadline" : "work",
+        date: targetDate,
+        start: !isDeadline && targetDate ? findFreeSlot(items, targetDate, 30) : null,
+        duration: isDeadline ? 0 : 30,
         done: false,
         people: [],
         location: "",
         notes: "",
-        steps: [],
+        steps: taskStepsDraft,
       },
     ]);
     setInlineTask("");
-    notify("Task added", prev);
+    setTaskStepsDraft([]);
+    setTaskStepInput("");
+    setTaskDateOn(false);
+    setTaskKindMode("task");
+    setTaskComposerOpen(false);
+    notify(isDeadline ? "Deadline added" : "Task added", prev);
   }
 
   // Single Source of Truth helper for ANY date
@@ -555,10 +584,23 @@ export const App: React.FC = () => {
   );
   const unscheduled = useMemo(() => items.filter((i) => !i.date && !i.done), [items]);
 
+  const stripDates = useMemo(
+    () => Array.from({ length: 10 }, (_, i) => addDays(todayISO, i)),
+    [todayISO]
+  );
+
   const searchHits = useMemo(() => {
     const q = searchQ.trim().toLowerCase();
-    return items.filter((i) => !q || i.title.toLowerCase().includes(q) || i.kind.includes(q)).slice(0, 12);
-  }, [items, searchQ]);
+    if (!q && searchFilter === "none") return [];
+    return items
+      .filter((i) => {
+        if (searchFilter === "today" && i.date !== selectedDate) return false;
+        if (searchFilter === "deadline" && i.kind !== "deadline") return false;
+        if (searchFilter === "task" && (i.date != null || i.done)) return false;
+        return !q || i.title.toLowerCase().includes(q) || i.kind.includes(q);
+      })
+      .slice(0, 6);
+  }, [items, searchQ, searchFilter, selectedDate]);
 
   const displayFirstName =
     userName.trim() ||
@@ -607,6 +649,7 @@ export const App: React.FC = () => {
               className="circle-btn"
               onClick={() => {
                 setSearchQ("");
+                setSearchFilter("none");
                 setSearchOpen(true);
               }}
               aria-label="Search"
@@ -948,6 +991,121 @@ export const App: React.FC = () => {
           {/* SCREEN 3: TASKS & DEADLINES */}
           {view === "tasks" && (
             <div className="screen tasks-screen">
+              {/* Top Add Task / Deadline / To-do Composer */}
+              <form className="task-composer" onSubmit={addInlineTask}>
+                <div className="task-composer-top">
+                  <input
+                    type="text"
+                    value={inlineTask}
+                    onFocus={() => setTaskComposerOpen(true)}
+                    onChange={(e) => setInlineTask(e.target.value)}
+                    placeholder="Add a task or deadline…"
+                  />
+                  <button type="submit">Add</button>
+                </div>
+
+                {(taskComposerOpen || inlineTask.trim().length > 0) && (
+                  <div className="task-composer-opts">
+                    <div className="seg-row">
+                      <button
+                        type="button"
+                        className={`seg-opt ${taskKindMode === "task" ? "active" : ""}`}
+                        onClick={() => setTaskKindMode("task")}
+                      >
+                        Task
+                      </button>
+                      <button
+                        type="button"
+                        className={`seg-opt ${taskKindMode === "deadline" ? "active" : ""}`}
+                        onClick={() => setTaskKindMode("deadline")}
+                      >
+                        Deadline
+                      </button>
+                      <button
+                        type="button"
+                        className={`seg-opt ${taskDateOn || taskKindMode === "deadline" ? "active" : ""}`}
+                        onClick={() => {
+                          if (taskKindMode === "task") setTaskDateOn((v) => !v);
+                        }}
+                      >
+                        {taskKindMode === "deadline" || taskDateOn ? fmtShort(taskDateVal) : "+ Date"}
+                      </button>
+                    </div>
+
+                    {(taskKindMode === "deadline" || taskDateOn) && (
+                      <div className="day-strip">
+                        {stripDates.slice(0, 7).map((iso) => {
+                          const d = fromISO(iso);
+                          return (
+                            <button
+                              key={iso}
+                              type="button"
+                              className={`day-pill ${taskDateVal === iso ? "active" : ""}`}
+                              onClick={() => setTaskDateVal(iso)}
+                            >
+                              <span className="day-pill-dow">
+                                {d.toLocaleDateString("en-US", { weekday: "short" })}
+                              </span>
+                              <span className="day-pill-num">{pad(d.getDate())}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {taskStepsDraft.map((s) => (
+                      <div key={s.id} className="task-step-draft">
+                        <span>{s.text}</span>
+                        <button
+                          type="button"
+                          onClick={() => setTaskStepsDraft(taskStepsDraft.filter((x) => x.id !== s.id))}
+                          aria-label="Remove step"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <input
+                        type="text"
+                        className="sheet-input"
+                        style={{ padding: "7px 10px", fontSize: 13 }}
+                        value={taskStepInput}
+                        onChange={(e) => setTaskStepInput(e.target.value)}
+                        placeholder="Add to-do item…"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            if (!taskStepInput.trim()) return;
+                            setTaskStepsDraft([
+                              ...taskStepsDraft,
+                              { id: uid(), text: taskStepInput.trim(), done: false },
+                            ]);
+                            setTaskStepInput("");
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn-soft-lg"
+                        style={{ height: 34, padding: "0 12px", fontSize: 12 }}
+                        onClick={() => {
+                          if (!taskStepInput.trim()) return;
+                          setTaskStepsDraft([
+                            ...taskStepsDraft,
+                            { id: uid(), text: taskStepInput.trim(), done: false },
+                          ]);
+                          setTaskStepInput("");
+                        }}
+                      >
+                        + Step
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </form>
+
               <div className="goal-card">
                 <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
                   <span className="goal-lbl">Completion</span>
@@ -960,43 +1118,80 @@ export const App: React.FC = () => {
 
               <div className="sheet-section-head">
                 <h2 className="section-h">Deadlines</h2>
-                <button type="button" className="pill-link" onClick={() => openAdd("deadline")}>
-                  + Deadline
-                </button>
               </div>
 
               {deadlines.map((dl) => {
                 const delta = Math.max(0, diffDays(dl.date || todayISO, todayISO));
-                const tone = dl.done ? "tone-white" : delta <= 2 ? "tone-lime" : "tone-sage";
+                const tone = dl.color && dl.color !== "auto"
+                  ? `tone-${dl.color}`
+                  : dl.done
+                    ? "tone-white"
+                    : delta <= 2
+                      ? "tone-lime"
+                      : "tone-sage";
                 const isOpen = expandedId === dl.id;
+                const stepsDone = dl.steps.filter((s) => s.done).length;
                 return (
                   <article
                     key={dl.id}
-                    className={`priority-card ${tone} ${dl.done ? "is-done" : ""}`}
+                    className={`task-card ${tone} ${dl.done ? "is-done" : ""}`}
                     onClick={() => setExpandedId(isOpen ? null : dl.id)}
                   >
-                    <div className="pc-left">
-                      <span className="pc-badge">{delta === 0 ? "Today" : `${delta}d`}</span>
-                      {isOpen && (
-                        <div className="pc-actions" onClick={(e) => e.stopPropagation()}>
-                          <button type="button" className="pc-btn" onClick={() => toggleDone(dl.id)}>
-                            {dl.done ? "Undo" : "Done"}
+                    <div className="tc-main">
+                      <div className="tc-title-wrap">
+                        <span className="tc-title">{dl.title}</span>
+                      </div>
+                      <div className="tc-right">
+                        {dl.steps.length > 0 && (
+                          <span className="tc-badge">{stepsDone}/{dl.steps.length}</span>
+                        )}
+                        <span className="tc-badge">{delta === 0 ? "Today" : `${delta}d`}</span>
+                        <button
+                          type="button"
+                          className={`tc-chk ${dl.done ? "checked" : ""}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleDone(dl.id);
+                          }}
+                          aria-label={dl.done ? "Undo complete" : "Complete deadline"}
+                        >
+                          {dl.done && <Check size={13} strokeWidth={3} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isOpen && (
+                      <div className="tc-expand" onClick={(e) => e.stopPropagation()}>
+                        {dl.steps.length > 0 && (
+                          <div className="ev-steps">
+                            {dl.steps.map((s) => (
+                              <label key={s.id} className={`ev-step ${s.done ? "done" : ""}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={s.done}
+                                  onChange={() => toggleInlineStep(dl.id, s.id)}
+                                />
+                                <span>{s.text}</span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                        <div className="tc-actions">
+                          <button type="button" className="tc-btn" onClick={() => toggleDone(dl.id)}>
+                            <Check size={12} />
+                            <span>{dl.done ? "Undo" : "Complete"}</span>
                           </button>
                           {!dl.done && (
-                            <button type="button" className="pc-btn" onClick={() => blockPrep(dl)}>
+                            <button type="button" className="tc-btn" onClick={() => blockPrep(dl)}>
                               + Prep
                             </button>
                           )}
-                          <button type="button" className="pc-btn" onClick={() => openEdit(dl)}>
+                          <button type="button" className="tc-btn" onClick={() => openEdit(dl)}>
                             Edit
                           </button>
                         </div>
-                      )}
-                    </div>
-                    <span className="pc-giant-num">{pad(delta)}</span>
-                    <div className="pc-right">
-                      <span className="pc-title">{dl.title}</span>
-                    </div>
+                      </div>
+                    )}
                   </article>
                 );
               })}
@@ -1004,44 +1199,70 @@ export const App: React.FC = () => {
               <div className="sheet-section-head" style={{ marginTop: 4 }}>
                 <h2 className="section-h">Inbox</h2>
               </div>
-              <form className="inline-add" onSubmit={addInlineTask}>
-                <input
-                  type="text"
-                  value={inlineTask}
-                  onChange={(e) => setInlineTask(e.target.value)}
-                  placeholder="Add task…"
-                />
-                <button type="submit">Add</button>
-              </form>
 
-              {unscheduled.map((t, i) => {
+              {unscheduled.map((t) => {
                 const isOpen = expandedId === t.id;
+                const stepsDone = t.steps.filter((s) => s.done).length;
+                const tone = t.color && t.color !== "auto" ? `tone-${t.color}` : "tone-white";
                 return (
                   <article
                     key={t.id}
-                    className="priority-card tone-white"
+                    className={`task-card ${tone}`}
                     onClick={() => setExpandedId(isOpen ? null : t.id)}
                   >
-                    <div className="pc-left">
-                      <span className="pc-badge">{fmtDur(t.duration || 30)}</span>
-                      {isOpen && (
-                        <div className="pc-actions" onClick={(e) => e.stopPropagation()}>
-                          <button type="button" className="pc-btn" onClick={() => scheduleToday(t.id)}>
-                            Today
+                    <div className="tc-main">
+                      <div className="tc-title-wrap">
+                        <span className="tc-title">{t.title}</span>
+                      </div>
+                      <div className="tc-right">
+                        {t.steps.length > 0 && (
+                          <span className="tc-badge">{stepsDone}/{t.steps.length}</span>
+                        )}
+                        <span className="tc-badge">{fmtDur(t.duration || 30)}</span>
+                        <button
+                          type="button"
+                          className={`tc-chk ${t.done ? "checked" : ""}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleDone(t.id);
+                          }}
+                          aria-label="Complete task"
+                        >
+                          {t.done && <Check size={13} strokeWidth={3} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isOpen && (
+                      <div className="tc-expand" onClick={(e) => e.stopPropagation()}>
+                        {t.steps.length > 0 && (
+                          <div className="ev-steps">
+                            {t.steps.map((s) => (
+                              <label key={s.id} className={`ev-step ${s.done ? "done" : ""}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={s.done}
+                                  onChange={() => toggleInlineStep(t.id, s.id)}
+                                />
+                                <span>{s.text}</span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                        <div className="tc-actions">
+                          <button type="button" className="tc-btn" onClick={() => toggleDone(t.id)}>
+                            <Check size={12} />
+                            <span>Complete</span>
                           </button>
-                          <button type="button" className="pc-btn" onClick={() => toggleDone(t.id)}>
-                            Done
+                          <button type="button" className="tc-btn" onClick={() => scheduleToday(t.id)}>
+                            Move to Today
                           </button>
-                          <button type="button" className="pc-btn" onClick={() => openEdit(t)}>
+                          <button type="button" className="tc-btn" onClick={() => openEdit(t)}>
                             Edit
                           </button>
                         </div>
-                      )}
-                    </div>
-                    <span className="pc-giant-num">{pad(i + 1)}</span>
-                    <div className="pc-right">
-                      <span className="pc-title">{t.title}</span>
-                    </div>
+                      </div>
+                    )}
                   </article>
                 );
               })}
@@ -1204,51 +1425,130 @@ export const App: React.FC = () => {
               ))}
             </div>
             {addKind !== "task" && (
-              <div className="date-quick-row">
-                <button
-                  type="button"
-                  className={`time-chip ${addDate === todayISO ? "active" : ""}`}
-                  onClick={() => setAddDate(todayISO)}
-                >
-                  Today
-                </button>
-                <button
-                  type="button"
-                  className={`time-chip ${addDate === addDays(todayISO, 1) ? "active" : ""}`}
-                  onClick={() => setAddDate(addDays(todayISO, 1))}
-                >
-                  Tomorrow
-                </button>
-                <input
-                  type="date"
-                  value={addDate}
-                  onChange={(e) => setAddDate(e.target.value)}
-                  aria-label="Choose date"
-                />
+              <div className="day-strip">
+                {stripDates.map((iso) => {
+                  const d = fromISO(iso);
+                  return (
+                    <button
+                      key={iso}
+                      type="button"
+                      className={`day-pill ${addDate === iso ? "active" : ""}`}
+                      onClick={() => setAddDate(iso)}
+                    >
+                      <span className="day-pill-dow">
+                        {d.toLocaleDateString("en-US", { weekday: "short" })}
+                      </span>
+                      <span className="day-pill-num">{pad(d.getDate())}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
-            {(addKind === "meeting" || addKind === "work") && (
-              <div className="grid-2">
-                <label className="field">
-                  <span>Time</span>
+            {(addKind === "meeting" || addKind === "work") && (() => {
+              const curMins = hhmmToMins(addTime) ?? 600;
+              const h24 = Math.floor(curMins / 60);
+              const mins = curMins % 60;
+              const isPM = h24 >= 12;
+              const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+              return (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div className="time-wheel">
+                    <div className="tw-group">
+                      <button type="button" className="tw-step" onClick={() => stepAddTime(-60)} aria-label="Minus 1 hour">−</button>
+                      <span className="tw-val">{pad(h12)}</span>
+                      <button type="button" className="tw-step" onClick={() => stepAddTime(60)} aria-label="Plus 1 hour">+</button>
+                      <span className="tw-colon">:</span>
+                      <button type="button" className="tw-step" onClick={() => stepAddTime(-15)} aria-label="Minus 15 minutes">−</button>
+                      <span className="tw-val">{pad(mins)}</span>
+                      <button type="button" className="tw-step" onClick={() => stepAddTime(15)} aria-label="Plus 15 minutes">+</button>
+                    </div>
+                    <div className="tw-ampm">
+                      <button
+                        type="button"
+                        className={!isPM ? "active" : ""}
+                        onClick={() => { if (isPM) stepAddTime(-720); }}
+                      >
+                        AM
+                      </button>
+                      <button
+                        type="button"
+                        className={isPM ? "active" : ""}
+                        onClick={() => { if (!isPM) stepAddTime(720); }}
+                      >
+                        PM
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid-2">
+                    <button
+                      type="button"
+                      className={`seg-opt ${addAutoTime ? "active" : ""}`}
+                      onClick={() => setAddAutoTime((v) => !v)}
+                    >
+                      {addAutoTime ? "Auto free slot" : "Custom time"}
+                    </button>
+                    <select
+                      className="sheet-input"
+                      style={{ padding: "8px 12px" }}
+                      value={addDur}
+                      onChange={(e) => setAddDur(e.target.value)}
+                      aria-label="Duration"
+                    >
+                      <option value="15">15 Min</option>
+                      <option value="25">25 Min</option>
+                      <option value="30">30 Min</option>
+                      <option value="45">45 Min</option>
+                      <option value="60">1 Hr</option>
+                      <option value="90">1h 30m</option>
+                      <option value="120">2 Hr</option>
+                    </select>
+                  </div>
+                </div>
+              );
+            })()}
+            {(addKind === "task" || addKind === "deadline") && (
+              <div className="steps-wrap">
+                {addSteps.map((s) => (
+                  <div key={s.id} className="task-step-draft">
+                    <span>{s.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAddSteps(addSteps.filter((x) => x.id !== s.id))}
+                      aria-label="Remove step"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                <div style={{ display: "flex", gap: 6 }}>
                   <input
-                    type="time"
-                    value={addTime}
-                    onChange={(e) => setAddTime(e.target.value)}
+                    className="sheet-input"
+                    style={{ padding: "8px 12px", fontSize: 13 }}
+                    value={addStepDraft}
+                    onChange={(e) => setAddStepDraft(e.target.value)}
+                    placeholder="Add to-do item…"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        if (!addStepDraft.trim()) return;
+                        setAddSteps([...addSteps, { id: uid(), text: addStepDraft.trim(), done: false }]);
+                        setAddStepDraft("");
+                      }
+                    }}
                   />
-                </label>
-                <label className="field">
-                  <span>Duration</span>
-                  <select value={addDur} onChange={(e) => setAddDur(e.target.value)}>
-                    <option value="15">15 Min</option>
-                    <option value="25">25 Min</option>
-                    <option value="30">30 Min</option>
-                    <option value="45">45 Min</option>
-                    <option value="60">1 Hr</option>
-                    <option value="90">1h 30m</option>
-                    <option value="120">2 Hr</option>
-                  </select>
-                </label>
+                  <button
+                    type="button"
+                    className="btn-soft-lg"
+                    style={{ height: 38, padding: "0 12px", fontSize: 12 }}
+                    onClick={() => {
+                      if (!addStepDraft.trim()) return;
+                      setAddSteps([...addSteps, { id: uid(), text: addStepDraft.trim(), done: false }]);
+                      setAddStepDraft("");
+                    }}
+                  >
+                    + Step
+                  </button>
+                </div>
               </div>
             )}
             <div className="color-row">
@@ -1436,10 +1736,24 @@ export const App: React.FC = () => {
             className="sheet-input"
             value={searchQ}
             onChange={(e) => setSearchQ(e.target.value)}
-            placeholder="Find meetings, work, deadlines…"
+            placeholder="Search events or tasks…"
           />
+          <div className="search-chips">
+            {(["today", "deadline", "task"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={`time-chip ${searchFilter === f ? "active" : ""}`}
+                onClick={() => setSearchFilter(searchFilter === f ? "none" : f)}
+              >
+                {f === "today" ? "Today" : f === "deadline" ? "Deadlines" : "Inbox"}
+              </button>
+            ))}
+          </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {searchHits.length === 0 ? (
+            {!searchQ.trim() && searchFilter === "none" ? (
+              <div className="empty-note">Type a keyword or pick a filter.</div>
+            ) : searchHits.length === 0 ? (
               <div className="empty-note">No matches.</div>
             ) : (
               searchHits.map((it) => (
@@ -1453,9 +1767,12 @@ export const App: React.FC = () => {
                     openEdit(it);
                   }}
                 >
-                  <span>{it.title}</span>
-                  <span className="mono" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-                    {it.date ? fmtShort(it.date) : "Task"}
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                    <span className={`search-dot k-${it.kind}`} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.title}</span>
+                  </span>
+                  <span className="mono" style={{ fontSize: 12, color: "var(--ink-muted)", flexShrink: 0 }}>
+                    {it.date ? fmtShort(it.date) : "Inbox"}
                   </span>
                 </button>
               ))
