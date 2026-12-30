@@ -129,7 +129,7 @@ export const App: React.FC = () => {
 
   const [editId, setEditId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
-  const [editKind, setEditKind] = useState<ItemKind>("work");
+  const [editKind, setEditKind] = useState<ItemKind | "task">("work");
   const [editColor, setEditColor] = useState<CardColor>("auto");
   const [editDate, setEditDate] = useState(todayISO);
   const [editTime, setEditTime] = useState("10:00");
@@ -379,11 +379,11 @@ export const App: React.FC = () => {
   function openEdit(it: PlanItem) {
     setEditId(it.id);
     setEditTitle(it.title);
-    setEditKind(it.kind);
+    setEditKind(it.date == null && it.kind !== "deadline" ? "task" : it.kind);
     setEditColor(it.color || "auto");
     setEditDate(it.date || selectedDate);
     setEditTime(it.start != null ? minsToHHMM(it.start) : "10:00");
-    setEditDur(String(it.duration || 45));
+    setEditDur(String(it.duration || 30));
     setEditLoc(it.location);
     setEditNotes(it.notes);
     setEditSteps(it.steps.map((s) => ({ ...s })));
@@ -394,6 +394,7 @@ export const App: React.FC = () => {
     e.preventDefault();
     if (!editId) return;
     const prev = items;
+    const isTask = editKind === "task";
     setItems(
       items.map((i) =>
         i.id === editId
@@ -401,11 +402,11 @@ export const App: React.FC = () => {
               ...i,
               title: editTitle.trim() || i.title,
               shortLabel: (editTitle.trim() || i.title).split(" ").slice(0, 2).join(" "),
-              kind: editKind,
+              kind: isTask ? "work" : editKind,
               color: editColor === "auto" ? undefined : editColor,
-              date: editDate,
-              start: editKind === "deadline" ? null : (hhmmToMins(editTime) ?? 600),
-              duration: editKind === "deadline" ? 0 : Number(editDur) || 45,
+              date: isTask ? null : editDate,
+              start: isTask || editKind === "deadline" ? null : (hhmmToMins(editTime) ?? 600),
+              duration: editKind === "deadline" ? 0 : Number(editDur) || 30,
               location: editLoc.trim(),
               notes: editNotes.trim(),
               steps: editSteps,
@@ -1577,7 +1578,7 @@ export const App: React.FC = () => {
                 Delete
               </button>
               <div style={{ display: "flex", gap: 8 }}>
-                {editKind !== "deadline" && (
+                {editKind !== "deadline" && editKind !== "task" && (
                   <button type="button" className="btn-soft-lg" onClick={moveToTasks}>
                     To Tasks
                   </button>
@@ -1598,7 +1599,7 @@ export const App: React.FC = () => {
               required
             />
             <div className="seg-row">
-              {(["meeting", "work", "deadline"] as const).map((k) => (
+              {(["meeting", "work", "deadline", "task"] as const).map((k) => (
                 <button
                   key={k}
                   type="button"
@@ -1625,20 +1626,22 @@ export const App: React.FC = () => {
                 ))}
               </div>
             </div>
-            <div className="grid-2">
-              <label className="field">
-                <span>Date</span>
-                <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
-              </label>
-              {editKind !== "deadline" && (
-                <label className="field">
-                  <span>Start</span>
-                  <input type="time" value={editTime} onChange={(e) => setEditTime(e.target.value)} step={900} />
-                </label>
-              )}
-            </div>
-            {editKind !== "deadline" && (
+            {editKind !== "task" && (
               <div className="grid-2">
+                <label className="field">
+                  <span>Date</span>
+                  <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
+                </label>
+                {editKind !== "deadline" && (
+                  <label className="field">
+                    <span>Start</span>
+                    <input type="time" value={editTime} onChange={(e) => setEditTime(e.target.value)} step={900} />
+                  </label>
+                )}
+              </div>
+            )}
+            {editKind !== "deadline" && (
+              <div className={editKind === "task" ? "" : "grid-2"}>
                 <label className="field">
                   <span>Duration</span>
                   <select value={editDur} onChange={(e) => setEditDur(e.target.value)}>
@@ -1651,10 +1654,12 @@ export const App: React.FC = () => {
                     <option value="120">2 Hr</option>
                   </select>
                 </label>
-                <label className="field">
-                  <span>Location</span>
-                  <input type="text" value={editLoc} onChange={(e) => setEditLoc(e.target.value)} placeholder="Optional" />
-                </label>
+                {editKind !== "task" && (
+                  <label className="field">
+                    <span>Location</span>
+                    <input type="text" value={editLoc} onChange={(e) => setEditLoc(e.target.value)} placeholder="Optional" />
+                  </label>
+                )}
               </div>
             )}
             <label className="field">
