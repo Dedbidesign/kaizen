@@ -125,6 +125,7 @@ export const App: React.FC = () => {
   const [taskStepInput, setTaskStepInput] = useState("");
   const [taskComposerOpen, setTaskComposerOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState<"none" | "today" | "deadline" | "task">("none");
+  const [daySpan, setDaySpan] = useState(14);
 
   const [editId, setEditId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -555,8 +556,10 @@ export const App: React.FC = () => {
     const y = monthCursor.getFullYear();
     const m = monthCursor.getMonth();
     const first = new Date(y, m, 1);
+    const last = new Date(y, m + 1, 0);
+    const totalCells = first.getDay() + last.getDate() > 35 ? 42 : 35;
     const gridStart = new Date(y, m, 1 - first.getDay());
-    return Array.from({ length: 35 }, (_, i) => {
+    return Array.from({ length: totalCells }, (_, i) => {
       const d = new Date(gridStart);
       d.setDate(gridStart.getDate() + i);
       const iso = toISO(d);
@@ -578,7 +581,7 @@ export const App: React.FC = () => {
     .toLocaleDateString("en-US", { month: "short" })
     .toUpperCase();
 
-  const dayStack = useMemo(() => Array.from({ length: 5 }, (_, i) => addDays(selectedDate, i)), [selectedDate]);
+  const dayStack = useMemo(() => Array.from({ length: daySpan }, (_, i) => addDays(selectedDate, i)), [selectedDate, daySpan]);
 
   // Single Source of Truth for Tasks & Completion
   const doneTotal = items.filter((i) => i.done).length;
@@ -993,6 +996,16 @@ export const App: React.FC = () => {
                     </article>
                   );
                 })}
+                {daySpan < 42 && (
+                  <button
+                    type="button"
+                    className="btn-soft-lg"
+                    style={{ width: "100%" }}
+                    onClick={() => setDaySpan((s) => Math.min(42, s + 14))}
+                  >
+                    Show more days
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1418,7 +1431,7 @@ export const App: React.FC = () => {
               className="sheet-input"
               value={addRaw}
               onChange={(e) => setAddRaw(e.target.value)}
-              placeholder="Client sync tomorrow 2pm 45m"
+              placeholder="Client sync tomorrow 2 PM 45 Min"
               required
             />
             <div className="seg-row">
@@ -1472,7 +1485,7 @@ export const App: React.FC = () => {
                   </button>
                   <select
                     className="sheet-input"
-                    style={{ padding: "8px 12px" }}
+                    style={{ height: 36, padding: "0 12px", fontSize: 13 }}
                     value={addDur}
                     onChange={(e) => setAddDur(e.target.value)}
                     aria-label="Duration"
@@ -1482,7 +1495,7 @@ export const App: React.FC = () => {
                     <option value="30">30 Min</option>
                     <option value="45">45 Min</option>
                     <option value="60">1 Hr</option>
-                    <option value="90">1h 30m</option>
+                    <option value="90">1 Hr 30 Min</option>
                     <option value="120">2 Hr</option>
                   </select>
                 </div>
@@ -1634,7 +1647,7 @@ export const App: React.FC = () => {
                     <option value="30">30 Min</option>
                     <option value="45">45 Min</option>
                     <option value="60">1 Hr</option>
-                    <option value="90">1h 30m</option>
+                    <option value="90">1 Hr 30 Min</option>
                     <option value="120">2 Hr</option>
                   </select>
                 </label>

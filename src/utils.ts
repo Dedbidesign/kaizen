@@ -49,7 +49,7 @@ export function fmtTime(m: number | null): string {
 }
 
 export function fmtHourShort(h: number): string {
-  const ap = h >= 12 ? "pm" : "am";
+  const ap = h >= 12 ? "PM" : "AM";
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12} ${ap}`;
 }
@@ -58,7 +58,7 @@ export function fmtDur(m: number): string {
   if (!m) return "";
   const h = Math.floor(m / 60);
   const r = m % 60;
-  if (h && r) return `${h}h ${r}m`;
+  if (h && r) return `${h} Hr ${r} Min`;
   return h ? `${h} Hr` : `${r} Min`;
 }
 
