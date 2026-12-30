@@ -404,21 +404,58 @@ textarea:focus-visible {
   gap: 10px;
   flex-wrap: wrap;
 }
-.ev-expand-steps {
+.ev-expand-steps,
+.ev-steps {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.ev-step-lbl {
+.ev-step-lbl,
+.ev-step {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.56);
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
 }
-.ev-step-lbl.done span {
+.tone-white .ev-step {
+  background: var(--soft);
+}
+.ev-step input[type="checkbox"],
+.ev-step-lbl input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.6px solid rgba(20, 25, 22, 0.45);
+  background: #ffffff;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ev-step input[type="checkbox"]:checked,
+.ev-step-lbl input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.ev-step input[type="checkbox"]:checked::after,
+.ev-step-lbl input[type="checkbox"]:checked::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+.ev-step-lbl.done span,
+.ev-step.done span {
   text-decoration: line-through;
-  opacity: 0.65;
+  opacity: 0.6;
 }
 .ev-expand-foot {
   display: flex;
